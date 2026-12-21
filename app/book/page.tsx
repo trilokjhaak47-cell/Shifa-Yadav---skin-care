@@ -120,26 +120,6 @@ const BookAppointmentPage = () => {
     setIsSubmitting(true);
     setSubmitError(null);
 
-    // Open synchronously during the click gesture to prevent popup blocking after await
-    const whatsappTab = window.open('about:blank', '_blank');
-    if (whatsappTab) {
-      try {
-        whatsappTab.opener = null;
-      } catch {
-        // Ignore if the browser disallows modifying opener
-      }
-    }
-
-    const closeWhatsAppTab = () => {
-      if (whatsappTab && !whatsappTab.closed) {
-        try {
-          whatsappTab.close();
-        } catch {
-          // Ignore if closing is blocked by browser policies
-        }
-      }
-    };
-
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 15000);
 
@@ -260,13 +240,8 @@ const BookAppointmentPage = () => {
 
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      if (whatsappTab && !whatsappTab.closed) {
-        whatsappTab.location.replace(whatsappUrl);
-      } else {
-        window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-      }
+      window.location.href = whatsappUrl;
     } catch (err) {
-      closeWhatsAppTab();
       if (err instanceof DOMException && err.name === 'AbortError') {
         setSubmitError('The request timed out before confirmation was received. Please check your connection and try again, or contact us on WhatsApp.');
       } else if (err instanceof TypeError) {
