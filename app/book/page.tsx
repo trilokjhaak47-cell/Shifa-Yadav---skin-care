@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -14,14 +14,21 @@ import {
   ArrowRight,
   ShieldCheck,
   Calendar,
-  Sparkles
+  Sparkles,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 
+const GOOGLE_SHEETS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby1mXM1r6FauhU_Yr1hK1e4GsflId9Y7IDGTJvjmirD1JUSAqqcD8gbxdvJxO2LqkH3Tw/exec';
+
 const BookAppointmentPage = () => {
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
+  const isSubmittingRef = useRef(false);
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -82,11 +89,13 @@ const BookAppointmentPage = () => {
   const today = new Date().toISOString().split('T')[0];
   const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
+
     const { name, phone, category, treatment, date, time, message } = formData;
     
-    if (!name || !phone || !treatment || !date || !time) return;
+    if (!name || !phone || !category || !treatment || !date || !time) return;
 
     // Additional validation for today's past time
     if (date === today && time < currentTime) {
@@ -106,14 +115,177 @@ const BookAppointmentPage = () => {
 
     const encodedMessage = encodeURIComponent(professionalMessage);
     const whatsappUrl = `https://wa.me/919910195029?text=${encodedMessage}`;
-    
-    setIsSubmitted(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    window.open(whatsappUrl, '_blank');
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    // Open synchronously during the click gesture to prevent popup blocking after await
+    const whatsappTab = window.open('about:blank', '_blank');
+    if (whatsappTab) {
+      try {
+        whatsappTab.opener = null;
+      } catch {
+        // Ignore if the browser disallows modifying opener
+      }
+    }
+
+    const closeWhatsAppTab = () => {
+      if (whatsappTab && !whatsappTab.closed) {
+        try {
+          whatsappTab.close();
+        } catch {
+          // Ignore if closing is blocked by browser policies
+        }
+      }
+    };
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const response = await fetch(GOOGLE_SHEETS_WEB_APP_URL, {
+        method: 'POST',
+        mode: 'cors',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify({
+          name,
+          phone,
+          category,
+          treatment,
+          date,
+          time,
+          message,
+        }),
+        signal: controller.signal,
+      });
+
+      if (response.type === 'opaque' || response.type === 'opaqueredirect') {
+        throw new Error('Could not verify whether your appointment was saved due to an unreadable server response.');
+      }
+
+      if (!response.ok) {
+        throw new Error(`Unable to save appointment (HTTP ${response.status}).`);
+      }
+
+      if (response.url && response.url.includes('accounts.google.com')) {
+        throw new Error('The appointment service requires authorization. Please try again later or contact us on WhatsApp.');
+      }
+
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        throw new Error('The appointment service returned an unexpected HTML response.');
+      }
+
+      const responseText = (await response.text()).trim();
+      if (!responseText) {
+        throw new Error('The server returned an empty response.');
+      }
+
+      const lowerText = responseText.toLowerCase();
+      if (
+        lowerText.startsWith('<!doctype') ||
+        lowerText.startsWith('<html') ||
+        /<\s*(html|head|body|title|script)\b/i.test(responseText)
+      ) {
+        throw new Error('The appointment service returned an unexpected error page.');
+      }
+
+      let isJson = false;
+      let parsedValue: unknown = null;
+      try {
+        parsedValue = JSON.parse(responseText);
+        isJson = true;
+      } catch {
+        // Non-JSON plain text response
+      }
+
+      if (isJson) {
+        if (parsedValue === true) {
+          // Explicit boolean success
+        } else if (parsedValue && typeof parsedValue === 'object' && !Array.isArray(parsedValue)) {
+          const parsedResponse = parsedValue as Record<string, unknown>;
+          const status = typeof parsedResponse.status === 'string' ? parsedResponse.status.toLowerCase() : '';
+          const result = typeof parsedResponse.result === 'string' ? parsedResponse.result.toLowerCase() : '';
+
+          const hasError =
+            status === 'error' ||
+            status === 'fail' ||
+            status === 'failed' ||
+            result === 'error' ||
+            result === 'fail' ||
+            result === 'failed' ||
+            parsedResponse.success === false ||
+            parsedResponse.ok === false ||
+            Boolean(parsedResponse.error);
+
+          if (hasError) {
+            const errorMessage =
+              (typeof parsedResponse.message === 'string' && parsedResponse.message) ||
+              (typeof parsedResponse.error === 'string' && parsedResponse.error) ||
+              'Failed to save your appointment. Please try again.';
+            throw new Error(errorMessage);
+          }
+
+          const hasConfirmedSuccess =
+            status === 'success' ||
+            status === 'ok' ||
+            result === 'success' ||
+            result === 'ok' ||
+            parsedResponse.success === true ||
+            parsedResponse.ok === true;
+
+          if (!hasConfirmedSuccess) {
+            throw new Error('Could not confirm your appointment was saved from the server response.');
+          }
+        } else if (
+          typeof parsedValue === 'string' &&
+          /^(ok|success|saved|submitted|done)\b/i.test(parsedValue.trim()) &&
+          !/(error|exception|fail|unauthorized|not found|denied|invalid)/i.test(parsedValue)
+        ) {
+          // Explicit JSON string success
+        } else {
+          throw new Error('Could not confirm your appointment was saved from the server response.');
+        }
+      } else {
+        const hasTextError = /(error|exception|fail|unauthorized|not found|denied|invalid)/i.test(lowerText);
+        const hasTextSuccess = /^(ok|success|saved|submitted|done)\b/i.test(lowerText);
+        if (hasTextError || !hasTextSuccess) {
+          throw new Error('Could not confirm your appointment was saved. Please try again.');
+        }
+      }
+
+      setIsSubmitted(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (whatsappTab && !whatsappTab.closed) {
+        whatsappTab.location.replace(whatsappUrl);
+      } else {
+        window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      closeWhatsAppTab();
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setSubmitError('The request timed out before confirmation was received. Please check your connection and try again, or contact us on WhatsApp.');
+      } else if (err instanceof TypeError) {
+        setSubmitError('Unable to confirm whether your appointment was saved due to a network or server response error. Please try again or contact us on WhatsApp.');
+      } else if (err instanceof Error && err.message) {
+        setSubmitError(err.message);
+      } else {
+        setSubmitError('Unable to submit your appointment right now. Please try again.');
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+    if (submitError) setSubmitError(null);
     
     if (name === 'category') {
       setFormData({
@@ -290,14 +462,34 @@ const BookAppointmentPage = () => {
                       />
                     </div>
 
+                    {submitError && (
+                      <div
+                        role="alert"
+                        className="flex items-start space-x-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+                      >
+                        <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                        <span>{submitError}</span>
+                      </div>
+                    )}
+
                     <motion.button 
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.99 }}
+                      whileHover={isSubmitting ? undefined : { scale: 1.01 }}
+                      whileTap={isSubmitting ? undefined : { scale: 0.99 }}
                       type="submit"
-                      className="w-full bg-brand-gold text-white py-5 rounded-2xl font-bold text-lg shadow-xl shadow-brand-gold/20 flex items-center justify-center space-x-3 group transition-all hover:bg-brand-brown"
+                      disabled={isSubmitting}
+                      className="w-full bg-brand-gold text-white py-5 rounded-2xl font-bold text-lg shadow-xl shadow-brand-gold/20 flex items-center justify-center space-x-3 group transition-all hover:bg-brand-brown disabled:opacity-70 disabled:cursor-not-allowed"
                     >
-                      <span>Book Appointment Now</span>
-                      <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                      {isSubmitting ? (
+                        <>
+                          <Loader2 size={20} className="animate-spin" />
+                          <span>Submitting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Book Appointment Now</span>
+                          <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                        </>
+                      )}
                     </motion.button>
                   </form>
 
