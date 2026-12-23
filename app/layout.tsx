@@ -41,6 +41,19 @@ export default function RootLayout({children}: {children: React.ReactNode}) {
     <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
       <head>
         <script
+          async
+          src="https://www.googletagmanager.com/gtm.js?id=GTM-MJJ42THZ"
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('js', new Date());
+            `,
+          }}
+        />
+        <script
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
