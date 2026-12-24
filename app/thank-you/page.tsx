@@ -35,10 +35,6 @@ const ThankYouPage = () => {
               <CheckCircle2 className="w-8 h-8 sm:w-10 sm:h-10" strokeWidth={1.75} />
             </motion.div>
 
-            <p className="text-brand-gold font-bold tracking-[.3em] uppercase text-[10px] mb-3">
-              Appointment Request
-            </p>
-
             <h1 className="text-4xl sm:text-5xl font-serif font-bold text-brand-dark tracking-tight mb-4">
               Thank You!
             </h1>
