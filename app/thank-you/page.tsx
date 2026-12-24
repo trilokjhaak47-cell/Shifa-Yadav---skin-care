@@ -1,12 +1,109 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { CheckCircle2, Clock } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 
+const PENDING_APPOINTMENT_STORAGE_KEY = 'pending_appointment_whatsapp';
+const WHATSAPP_NUMBER = '919910195029';
+const REDIRECT_DELAY_MS = 3000;
+const MAX_PAYLOAD_AGE_MS = 5 * 60 * 1000;
+
+interface PendingAppointment {
+  name: string;
+  phone: string;
+  category: string;
+  treatment: string;
+  date: string;
+  time: string;
+  message?: string;
+  createdAt: number;
+}
+
+const isValidPendingAppointment = (value: unknown): value is PendingAppointment => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.name === 'string' &&
+    record.name.length > 0 &&
+    typeof record.phone === 'string' &&
+    record.phone.length > 0 &&
+    typeof record.category === 'string' &&
+    record.category.length > 0 &&
+    typeof record.treatment === 'string' &&
+    record.treatment.length > 0 &&
+    typeof record.date === 'string' &&
+    record.date.length > 0 &&
+    typeof record.time === 'string' &&
+    record.time.length > 0 &&
+    (record.message === undefined || typeof record.message === 'string') &&
+    typeof record.createdAt === 'number' &&
+    Date.now() - record.createdAt >= 0 &&
+    Date.now() - record.createdAt < MAX_PAYLOAD_AGE_MS
+  );
+};
+
 const ThankYouPage = () => {
+  useEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem(PENDING_APPOINTMENT_STORAGE_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      try {
+        window.sessionStorage.removeItem(PENDING_APPOINTMENT_STORAGE_KEY);
+      } catch {
+        // Ignore storage cleanup errors
+      }
+      return;
+    }
+
+    if (!isValidPendingAppointment(parsed)) {
+      try {
+        window.sessionStorage.removeItem(PENDING_APPOINTMENT_STORAGE_KEY);
+      } catch {
+        // Ignore storage cleanup errors
+      }
+      return;
+    }
+
+    const { name, phone, category, treatment, date, time, message } = parsed;
+    const professionalMessage = `Hello Dr. Shifa Yadav Clinic,\n\n` +
+      `I would like to book a consultation appointment.\n\n` +
+      `Name: ${name}\n` +
+      `Phone Number: ${phone}\n` +
+      `Category: ${category}\n` +
+      `Treatment: ${treatment}\n` +
+      `Preferred Date: ${date}\n` +
+      `Preferred Time: ${time}\n\n` +
+      `Message:\n${message || 'No additional message.'}`;
+
+    const encodedMessage = encodeURIComponent(professionalMessage);
+    const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodedMessage}`;
+
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.removeItem(PENDING_APPOINTMENT_STORAGE_KEY);
+      } catch {
+        // Ignore storage cleanup errors
+      }
+      window.location.href = whatsappUrl;
+    }, REDIRECT_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   return (
     <main className="min-h-screen flex flex-col bg-brand-cream selection:bg-brand-gold/20">
       <Navbar />

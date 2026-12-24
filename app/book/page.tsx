@@ -22,6 +22,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 
 const GOOGLE_SHEETS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby1mXM1r6FauhU_Yr1hK1e4GsflId9Y7IDGTJvjmirD1JUSAqqcD8gbxdvJxO2LqkH3Tw/exec';
+const PENDING_APPOINTMENT_STORAGE_KEY = 'pending_appointment_whatsapp';
 
 const BookAppointmentPage = () => {
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -120,6 +121,7 @@ const BookAppointmentPage = () => {
     setIsSubmitting(true);
     setSubmitError(null);
 
+    let didSucceed = false;
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 15000);
 
@@ -238,9 +240,32 @@ const BookAppointmentPage = () => {
         }
       }
 
-      setIsSubmitted(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      window.location.href = whatsappUrl;
+      didSucceed = true;
+      let storedForThankYou = false;
+      try {
+        window.sessionStorage.setItem(
+          PENDING_APPOINTMENT_STORAGE_KEY,
+          JSON.stringify({
+            name,
+            phone,
+            category,
+            treatment,
+            date,
+            time,
+            message,
+            createdAt: Date.now(),
+          })
+        );
+        storedForThankYou = true;
+      } catch {
+        storedForThankYou = false;
+      }
+
+      if (storedForThankYou) {
+        window.location.href = '/thank-you';
+      } else {
+        window.location.href = whatsappUrl;
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setSubmitError('The request timed out before confirmation was received. Please check your connection and try again, or contact us on WhatsApp.');
@@ -253,8 +278,10 @@ const BookAppointmentPage = () => {
       }
     } finally {
       window.clearTimeout(timeoutId);
-      isSubmittingRef.current = false;
-      setIsSubmitting(false);
+      if (!didSucceed) {
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+      }
     }
   };
 
