@@ -11,7 +11,7 @@ const ThankYouPage = () => {
     <main className="min-h-screen flex flex-col bg-brand-cream selection:bg-brand-gold/20">
       <Navbar />
 
-      <section className="relative flex-1 flex items-center justify-center pt-32 pb-24 px-4 sm:px-6 lg:px-8 overflow-hidden">
+      <section className="relative flex-1 flex items-center justify-center pt-[118px] sm:pt-32 pb-24 px-4 sm:px-6 lg:px-8 overflow-hidden">
         {/* Subtle ambient shapes matching the Book Appointment page */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-full -z-10 pointer-events-none">
           <div className="absolute top-[-10%] right-[-10%] w-[420px] h-[420px] bg-brand-sand/30 rounded-full blur-3xl opacity-50" />
@@ -30,9 +30,9 @@ const ThankYouPage = () => {
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.45, delay: 0.1 }}
-              className="w-20 h-20 bg-brand-cream border border-brand-sand/60 text-brand-gold rounded-full flex items-center justify-center mx-auto mb-7"
+              className="w-16 h-16 sm:w-20 sm:h-20 bg-green-50 border border-green-200 text-green-600 sm:bg-brand-cream sm:border-brand-sand/60 sm:text-brand-gold rounded-full flex items-center justify-center mx-auto mb-5 sm:mb-7"
             >
-              <CheckCircle2 size={40} strokeWidth={1.75} />
+              <CheckCircle2 className="w-8 h-8 sm:w-10 sm:h-10" strokeWidth={1.75} />
             </motion.div>
 
             <p className="text-brand-gold font-bold tracking-[.3em] uppercase text-[10px] mb-3">
@@ -52,7 +52,7 @@ const ThankYouPage = () => {
             </p>
 
             {/* Subtle Divider */}
-            <div className="w-16 h-px bg-brand-sand mx-auto my-10" />
+            <div className="w-16 h-px bg-brand-sand mx-auto my-4 sm:my-10" />
 
             {/* Section 2: WhatsApp Redirection Notice */}
             <motion.div
